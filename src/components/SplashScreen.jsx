@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
+import { POOL_CONTRACT, EXPLORER_BASE } from '../config'
 
+/**
+ * Entry screen — the "Case File" cover of the dossier.
+ * Classified-document styling: aged vellum on ink, a single wax-gold seal,
+ * redaction bars. Copy is honest: no compliance claims, testnet only.
+ */
 export default function SplashScreen({ onEnter }) {
   const [visible, setVisible] = useState(false)
   const [leaving, setLeaving] = useState(false)
@@ -11,252 +17,204 @@ export default function SplashScreen({ onEnter }) {
 
   function enter() {
     setLeaving(true)
-    setTimeout(onEnter, 600)
+    setTimeout(onEnter, 550)
   }
 
   return (
-    <div style={{ ...s.root, opacity: leaving ? 0 : visible ? 1 : 0, transform: leaving ? 'scale(1.03)' : 'scale(1)', transition: 'opacity 0.6s ease, transform 0.6s ease' }}>
-      {/* Animated grid background */}
-      <div style={s.grid} />
-      {/* Radial glow */}
-      <div style={s.glow} />
+    <div
+      style={{
+        ...s.root,
+        opacity: leaving ? 0 : visible ? 1 : 0,
+        transform: leaving ? 'scale(1.02)' : 'scale(1)',
+        transition: 'opacity 0.55s ease, transform 0.55s ease',
+      }}
+    >
+      <div style={s.frame}>
+        {/* file header */}
+        <div style={s.fileHead}>
+          <span className="eyebrow">Case File · VEIL-26 · Stellar Testnet</span>
+          <span style={s.stamp}>Classified</span>
+        </div>
+        <div style={s.rule} />
 
-      <div style={s.content}>
-        {/* Logo */}
+        {/* wordmark */}
         <div style={s.logoRow}>
-          <Hexagon />
+          <Seal />
           <span style={s.logoText}>Veil</span>
         </div>
 
-        {/* Tagline */}
+        {/* headline */}
         <h1 style={s.headline}>
-          Private Payments.<br />
-          <span style={s.headlineAccent}>Compliant by proof.</span>
+          Private payments,<br />
+          <em style={s.headlineSeal}>sealed by proof.</em>
         </h1>
-        <p style={s.sub}>
-          A zero-knowledge shielded pool on Stellar — deposits are public,
-          withdrawals are anonymous, compliance is enforced by cryptographic proof.
-          No trust. No exceptions.
+
+        <p style={s.lede}>
+          A zero-knowledge shielded pool on Stellar testnet. Deposits go on the
+          record; the matching withdrawal is <span className="redact">redacted</span>.
+          The link between the two is sealed by a cryptographic proof — not by a
+          middleman, and not by trusting us.
         </p>
 
-        {/* Proof badges */}
-        <div style={s.badges}>
+        {/* chain of custody */}
+        <div style={s.custody}>
+          <Step n="01" label="Deposit" sub="on the record" />
+          <Dash />
+          <Step n="02" label="Proof" sub="sealed" seal />
+          <Dash />
+          <Step n="03" label="Withdraw" sub="redacted" />
+        </div>
+
+        {/* file tags */}
+        <div style={s.tags}>
           {[
-            { label: 'BLS12-381', desc: 'Elliptic curve' },
-            { label: 'Groth16', desc: 'Proof system' },
-            { label: 'Poseidon', desc: 'Hash function' },
-            { label: 'Soroban', desc: 'On-chain verifier' },
-          ].map(b => (
-            <div key={b.label} style={s.badge}>
-              <span style={s.badgeLabel}>{b.label}</span>
-              <span style={s.badgeDesc}>{b.desc}</span>
+            ['BLS12-381', 'curve'],
+            ['Groth16', 'proof'],
+            ['Poseidon', 'hash'],
+            ['Soroban', 'on-chain'],
+          ].map(([k, v]) => (
+            <div key={k} style={s.tag}>
+              <span style={s.tagKey}>{k}</span>
+              <span style={s.tagVal}>{v}</span>
             </div>
           ))}
         </div>
 
-        {/* Flow diagram */}
-        <div style={s.flow}>
-          <FlowStep icon="🏦" label="Deposit" sub="public" />
-          <FlowArrow />
-          <FlowStep icon="🔒" label="ZK Proof" sub="off-chain" accent />
-          <FlowArrow />
-          <FlowStep icon="⚡" label="Verify" sub="on-chain" />
-          <FlowArrow />
-          <FlowStep icon="👤" label="Withdraw" sub="anonymous" />
-        </div>
-
-        {/* CTA */}
-        <button style={s.cta} onClick={enter} onMouseEnter={e => e.currentTarget.style.boxShadow = '0 0 40px rgba(124,58,237,0.6), 0 0 80px rgba(124,58,237,0.2)'} onMouseLeave={e => e.currentTarget.style.boxShadow = '0 0 24px rgba(124,58,237,0.35)'}>
-          Launch App
-          <span style={s.ctaArrow}>→</span>
+        <button
+          style={s.cta}
+          onClick={enter}
+          onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--seal)'; e.currentTarget.style.color = 'var(--void)' }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = 'var(--seal-hi)' }}
+        >
+          Open the file <span style={{ fontSize: 17 }}>→</span>
         </button>
 
-        <p style={s.network}>
-          <span style={s.dot} /> Live on Stellar Testnet · Protocol 26
-        </p>
+        <div style={s.footRow}>
+          <span style={s.foot}>
+            <span style={s.dot} /> Stellar Testnet — not for real funds
+          </span>
+          {POOL_CONTRACT && (
+            <a
+              href={`${EXPLORER_BASE}/contract/${POOL_CONTRACT}`}
+              target="_blank"
+              rel="noreferrer"
+              style={s.foot}
+            >
+              Contract on record ↗
+            </a>
+          )}
+        </div>
       </div>
 
-      {/* Bottom bar */}
-      <div style={s.bottomBar}>
-        <span>Built for Stellar ZK Hackathon 2026</span>
-        <span style={s.sep}>·</span>
-        <a
-          href="https://stellar.expert/explorer/testnet/contract/CCSA4Q3DZ3FGABTATGWKE3EMNT6YKTUJNI7JACDX4336FJCYJJIG3KGW"
-          target="_blank"
-          rel="noreferrer"
-          style={s.bottomLink}
-        >
-          Contract ↗
-        </a>
+      <div style={s.credit}>
+        A portfolio rebuild of a ZK-hackathon project · read the honest limits inside
       </div>
     </div>
   )
 }
 
-function Hexagon() {
+function Seal() {
   return (
-    <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
-      <polygon
-        points="22,2 40,12 40,32 22,42 4,32 4,12"
-        fill="rgba(124,58,237,0.15)"
-        stroke="#7c3aed"
-        strokeWidth="1.5"
-      />
-      <polygon
-        points="22,9 35,16.5 35,27.5 22,35 9,27.5 9,16.5"
-        fill="rgba(124,58,237,0.08)"
-        stroke="rgba(124,58,237,0.5)"
-        strokeWidth="1"
-      />
-      <circle cx="22" cy="22" r="5" fill="#7c3aed" opacity="0.9" />
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden>
+      <circle cx="20" cy="20" r="13" fill="var(--seal-wash)" />
+      <circle cx="20" cy="20" r="13" fill="none" stroke="var(--seal)" strokeWidth="1.6" />
+      <circle cx="20" cy="20" r="9" fill="none" stroke="var(--seal)" strokeWidth="0.7" opacity="0.55" />
+      <path d="M13 14 L20 27 L27 14" stroke="var(--vellum)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
     </svg>
   )
 }
 
-function FlowStep({ icon, label, sub, accent }) {
+function Step({ n, label, sub, seal }) {
   return (
-    <div style={{ ...s.flowStep, ...(accent ? s.flowStepAccent : {}) }}>
-      <span style={s.flowIcon}>{icon}</span>
-      <span style={{ ...s.flowLabel, ...(accent ? { color: '#e2e8f0' } : {}) }}>{label}</span>
-      <span style={{ ...s.flowSub, ...(accent ? { color: 'var(--accent)' } : {}) }}>{sub}</span>
+    <div style={{ ...s.step, ...(seal ? s.stepSeal : {}) }}>
+      <span style={{ ...s.stepNum, ...(seal ? { color: 'var(--seal)' } : {}) }}>{n}</span>
+      <span style={s.stepLabel}>{label}</span>
+      <span style={s.stepSub}>{sub}</span>
     </div>
   )
 }
 
-function FlowArrow() {
-  return (
-    <div style={s.flowArrow}>
-      <svg width="24" height="12" viewBox="0 0 24 12" fill="none">
-        <path d="M0 6h20M14 1l6 5-6 5" stroke="rgba(124,58,237,0.5)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-    </div>
-  )
+function Dash() {
+  return <span style={s.dash}>— — —</span>
 }
 
 const s = {
   root: {
     position: 'fixed', inset: 0, zIndex: 100,
-    background: '#08080f',
+    background: 'var(--void)',
     display: 'flex', flexDirection: 'column',
     alignItems: 'center', justifyContent: 'center',
-    overflow: 'hidden',
+    overflow: 'auto', padding: '32px 20px',
   },
-  grid: {
-    position: 'absolute', inset: 0,
-    backgroundImage: `
-      linear-gradient(rgba(124,58,237,0.04) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(124,58,237,0.04) 1px, transparent 1px)
-    `,
-    backgroundSize: '48px 48px',
-    maskImage: 'radial-gradient(ellipse 80% 70% at 50% 50%, black 40%, transparent 100%)',
-    WebkitMaskImage: 'radial-gradient(ellipse 80% 70% at 50% 50%, black 40%, transparent 100%)',
+  frame: {
+    position: 'relative',
+    width: '100%', maxWidth: 640,
+    background: 'linear-gradient(180deg, var(--ink) 0%, var(--void) 100%)',
+    border: '1px solid var(--seal-line)',
+    borderRadius: 4,
+    padding: '28px clamp(20px, 5vw, 44px) 32px',
+    boxShadow: '0 40px 120px rgba(0,0,0,0.6)',
+    animation: 'veil-rise 0.7s ease both',
   },
-  glow: {
-    position: 'absolute',
-    top: '30%', left: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: 600, height: 400,
-    background: 'radial-gradient(ellipse, rgba(124,58,237,0.12) 0%, transparent 70%)',
-    pointerEvents: 'none',
+  fileHead: {
+    display: 'flex', alignItems: 'center',
+    justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
   },
-  content: {
-    position: 'relative', zIndex: 1,
-    display: 'flex', flexDirection: 'column',
-    alignItems: 'center', textAlign: 'center',
-    padding: '0 24px',
-    maxWidth: 680,
+  stamp: {
+    fontFamily: 'var(--mono)', fontSize: 11, fontWeight: 500,
+    letterSpacing: '0.18em', textTransform: 'uppercase',
+    color: 'var(--seal)',
+    border: '1.5px solid var(--seal-line)', borderRadius: 3,
+    padding: '3px 9px',
+    transform: 'rotate(-3deg)',
+    animation: 'veil-stamp 0.8s ease 0.2s both',
   },
-  logoRow: {
-    display: 'flex', alignItems: 'center', gap: 14, marginBottom: 28,
-  },
-  logoText: {
-    fontSize: 42, fontWeight: 800,
-    letterSpacing: '-2px', color: '#e2e8f0',
-  },
+  rule: { height: 1, background: 'var(--line)', margin: '16px 0 22px' },
+  logoRow: { display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 },
+  logoText: { fontFamily: 'var(--serif)', fontSize: 34, fontWeight: 600, letterSpacing: '0.5px', color: 'var(--vellum)' },
   headline: {
-    fontSize: 'clamp(28px, 5vw, 48px)',
-    fontWeight: 800,
-    lineHeight: 1.2,
-    color: '#e2e8f0',
-    letterSpacing: '-1px',
-    marginBottom: 18,
+    fontFamily: 'var(--serif)', fontWeight: 500,
+    fontSize: 'clamp(30px, 5.5vw, 46px)', lineHeight: 1.12,
+    color: 'var(--vellum)', letterSpacing: '-0.5px', marginBottom: 18,
   },
-  headlineAccent: {
-    background: 'linear-gradient(135deg, #7c3aed 0%, #06b6d4 100%)',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
-    backgroundClip: 'text',
+  headlineSeal: { fontStyle: 'italic', color: 'var(--seal)' },
+  lede: {
+    fontSize: 15.5, color: 'var(--paper)', lineHeight: 1.75,
+    marginBottom: 30, maxWidth: 540,
   },
-  sub: {
-    fontSize: 16, color: '#64748b',
-    lineHeight: 1.7, marginBottom: 36,
-    maxWidth: 520,
+  custody: {
+    display: 'flex', alignItems: 'stretch', gap: 8,
+    marginBottom: 28, flexWrap: 'wrap',
   },
-  badges: {
-    display: 'flex', gap: 8, flexWrap: 'wrap',
-    justifyContent: 'center', marginBottom: 40,
+  step: {
+    flex: '1 1 110px',
+    display: 'flex', flexDirection: 'column', gap: 3,
+    padding: '12px 14px', borderRadius: 3,
+    background: 'var(--ink-2)', border: '1px solid var(--line)',
   },
-  badge: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center',
-    padding: '8px 16px',
-    background: 'rgba(124,58,237,0.06)',
-    border: '1px solid rgba(124,58,237,0.2)',
-    borderRadius: 8,
-    gap: 2,
+  stepSeal: { borderColor: 'var(--seal-line)', background: 'var(--seal-wash)' },
+  stepNum: { fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--mist-dim)', letterSpacing: '0.1em' },
+  stepLabel: { fontFamily: 'var(--serif)', fontSize: 17, color: 'var(--vellum)' },
+  stepSub: { fontFamily: 'var(--mono)', fontSize: 11, color: 'var(--mist)', textTransform: 'uppercase', letterSpacing: '0.08em' },
+  dash: { alignSelf: 'center', color: 'var(--line)', fontFamily: 'var(--mono)', fontSize: 12 },
+  tags: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 30 },
+  tag: {
+    display: 'flex', flexDirection: 'column', gap: 1,
+    padding: '6px 12px', borderRadius: 3,
+    background: 'var(--ink-2)', border: '1px solid var(--line)',
   },
-  badgeLabel: {
-    fontSize: 13, fontWeight: 700,
-    fontFamily: "'JetBrains Mono', monospace",
-    color: '#a78bfa',
-  },
-  badgeDesc: { fontSize: 11, color: '#475569' },
-  flow: {
-    display: 'flex', alignItems: 'center', gap: 4,
-    marginBottom: 44, flexWrap: 'wrap', justifyContent: 'center',
-  },
-  flowStep: {
-    display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4,
-    padding: '12px 16px', borderRadius: 10,
-    background: '#0f0f1a', border: '1px solid #1e1e35',
-    minWidth: 80,
-  },
-  flowStepAccent: {
-    background: 'rgba(124,58,237,0.08)',
-    border: '1px solid rgba(124,58,237,0.3)',
-    boxShadow: '0 0 20px rgba(124,58,237,0.1)',
-  },
-  flowIcon: { fontSize: 20 },
-  flowLabel: { fontSize: 12, fontWeight: 600, color: '#94a3b8' },
-  flowSub: { fontSize: 10, color: '#475569' },
-  flowArrow: { flexShrink: 0, padding: '0 2px', marginTop: -8 },
+  tagKey: { fontFamily: 'var(--mono)', fontSize: 12, fontWeight: 500, color: 'var(--seal-hi)' },
+  tagVal: { fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--mist-dim)', textTransform: 'uppercase', letterSpacing: '0.08em' },
   cta: {
-    display: 'flex', alignItems: 'center', gap: 10,
-    padding: '14px 36px', borderRadius: 10,
-    background: 'linear-gradient(135deg, #7c3aed, #5b21b6)',
-    border: 'none', color: '#fff',
-    fontSize: 16, fontWeight: 700, cursor: 'pointer',
-    letterSpacing: '-0.3px',
-    boxShadow: '0 0 24px rgba(124,58,237,0.35)',
-    transition: 'box-shadow 0.2s ease, transform 0.15s ease',
-    marginBottom: 20,
+    display: 'inline-flex', alignItems: 'center', gap: 9,
+    padding: '12px 26px', borderRadius: 3,
+    background: 'transparent', border: '1.5px solid var(--seal)',
+    color: 'var(--seal-hi)', fontFamily: 'var(--mono)', fontSize: 14,
+    fontWeight: 500, letterSpacing: '0.04em', cursor: 'pointer',
+    transition: 'background 0.2s ease, color 0.2s ease', marginBottom: 24,
   },
-  ctaArrow: { fontSize: 18 },
-  network: {
-    display: 'flex', alignItems: 'center', gap: 7,
-    fontSize: 12, color: '#475569',
-  },
-  dot: {
-    display: 'inline-block', width: 7, height: 7,
-    borderRadius: '50%', background: '#10b981',
-    boxShadow: '0 0 6px #10b981',
-  },
-  bottomBar: {
-    position: 'absolute', bottom: 0, left: 0, right: 0,
-    borderTop: '1px solid #1e1e35',
-    padding: '12px 24px',
-    display: 'flex', justifyContent: 'center', alignItems: 'center',
-    gap: 12, fontSize: 12, color: '#334155',
-  },
-  sep: { color: '#1e1e35' },
-  bottomLink: { color: '#475569', textDecoration: 'none' },
+  footRow: { display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
+  foot: { display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--mist)', fontFamily: 'var(--mono)' },
+  dot: { display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: 'var(--ok)', animation: 'veil-pulse 2.4s ease infinite' },
+  credit: { marginTop: 20, fontSize: 12, color: 'var(--mist-dim)', fontFamily: 'var(--mono)', textAlign: 'center', maxWidth: 560 },
 }

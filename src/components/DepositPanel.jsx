@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { rpc as SorobanRpc, Contract, TransactionBuilder, xdr, Keypair } from '@stellar/stellar-sdk'
 import { useNetwork } from '../NetworkContext'
 import { useWallet } from '../WalletContext'
-import { poseidon2, poseidon3 } from '../lib/poseidon'
+import { poseidon3 } from '../lib/poseidon'
+import { fieldToBytes32 } from '../stellar'
 
 const BLS_r = BigInt('0x73eda753299d7d483339d80809a1d80553bda402fffe5bfeffffffff00000001')
 const DENOMINATION = 10_000_000n
@@ -19,8 +20,6 @@ export default function DepositPanel({ onDeposited }) {
   const [step, setStep]         = useState('idle')   // idle|generating|ready|depositing|done
   const [note, setNote]         = useState(null)
   const [noteExpanded, setNoteExpanded] = useState(false)
-  const [secretKey, setSecretKey] = useState('')
-  const [showSecretKey, setShowSecretKey] = useState(false)
   const [txHash, setTxHash]     = useState(null)
   const [error, setError]       = useState(null)
   const [log, setLog]           = useState([])
@@ -46,79 +45,22 @@ export default function DepositPanel({ onDeposited }) {
     }
   }
 
-  async function syncRootAfterDeposit() {
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        if (attempt > 1) {
-          addLog(`Root update retry ${attempt}/3…`)
-          await new Promise(r => setTimeout(r, 3000))
-        }
-        // Phase 1: get current commitments from chain
-        const commitmentsRes = await fetch('/api/update-roots', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
-        })
-        if (!commitmentsRes.ok) throw new Error(`Server error ${commitmentsRes.status}`)
-        const commitmentsData = await commitmentsRes.json()
-        if (!commitmentsData.needsRoot) throw new Error(commitmentsData.error ?? 'Unexpected API response')
-
-        // Phase 2: compute root locally using Poseidon WASM
-        const LEVELS = 20
-        let zeros = [0n]
-        for (let i = 1; i <= LEVELS; i++) zeros.push(await poseidon2(zeros[i - 1], zeros[i - 1]))
-        let layer = commitmentsData.commitments.map(c => BigInt(c))
-        for (let lvl = 0; lvl < LEVELS; lvl++) {
-          const next = []
-          const size = Math.max(Math.ceil(layer.length / 2), 1)
-          for (let i = 0; i < size; i++)
-            next.push(await poseidon2(layer[i * 2] ?? zeros[lvl], layer[i * 2 + 1] ?? zeros[lvl]))
-          layer = next
-        }
-        const newRoot = '0x' + (layer[0] ?? zeros[LEVELS]).toString(16).padStart(64, '0')
-        addLog(`Root computed for ${commitmentsData.commitments.length} deposit(s)`)
-
-        // Phase 3: submit root to chain via API
-        const rootRes = await fetch('/api/update-roots', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ root: newRoot, leaves: commitmentsData.commitments.length })
-        })
-        if (!rootRes.ok) throw new Error(`Server error ${rootRes.status}`)
-        const rootData = await rootRes.json()
-        if (rootData.ok) {
-          addLog(rootData.partial ? 'Root submitted (finalizing on-chain) ✓' : 'Root updated ✓', 'success')
-          return // success
-        }
-        throw new Error(rootData.error ?? 'Root update failed')
-      } catch (e) {
-        if (attempt >= 3) {
-          addLog(`Root update failed — your deposit is safe. Withdrawals will auto-sync.`, 'error')
-          return // non-fatal: withdraw self-heals
-        }
-      }
-    }
-  }
-
   async function submitDeposit() {
-    const usingFreighter = !!wallet.address && !showSecretKey
     if (!note) { setError('Generate a note first.'); return }
-    if (!usingFreighter && !secretKey.trim()) {
-      setError('Enter your secret key or connect Freighter.')
-      return
-    }
+    if (!wallet.address) { setError('Connect Freighter to deposit.'); return }
 
     setStep('depositing')
     setError(null)
     addLog(`Connecting to Stellar ${network.name}…`)
 
     try {
-      const signerAddress = usingFreighter
-        ? wallet.address
-        : Keypair.fromSecret(secretKey.trim()).publicKey()
+      const signerAddress = wallet.address
 
       const server  = new SorobanRpc.Server(network.rpcUrl)
       const account = await server.getAccount(signerAddress)
 
-      const commitHex = BigInt(note.commitment).toString(16).padStart(64, '0')
-      addLog(`Commitment: ${commitHex.slice(0, 12)}…`)
+      const commitBytes = fieldToBytes32(note.commitment)
+      addLog(`Commitment: ${commitBytes.toString('hex').slice(0, 12)}…`)
 
       const contract = new Contract(network.poolContract)
       const tx = new TransactionBuilder(account, { fee: '1000000', networkPassphrase: network.passphrase })
@@ -127,7 +69,7 @@ export default function DepositPanel({ onDeposited }) {
           xdr.ScVal.scvAddress(xdr.ScAddress.scAddressTypeAccount(
             xdr.PublicKey.publicKeyTypeEd25519(Keypair.fromPublicKey(signerAddress).rawPublicKey())
           )),
-          xdr.ScVal.scvBytes(Buffer.from(commitHex, 'hex')),
+          xdr.ScVal.scvBytes(commitBytes),
         ))
         .setTimeout(300)
         .build()
@@ -138,17 +80,11 @@ export default function DepositPanel({ onDeposited }) {
 
       const prepared = SorobanRpc.assembleTransaction(tx, sim).build()
 
-      let send
-      if (usingFreighter) {
-        addLog('Approve in Freighter…')
-        const signedXdr = await wallet.sign(prepared, network.passphrase)
-        addLog('Got signed XDR from Freighter ✓')
-        const signedTx  = TransactionBuilder.fromXDR(signedXdr, network.passphrase)
-        send = await server.sendTransaction(signedTx)
-      } else {
-        prepared.sign(Keypair.fromSecret(secretKey.trim()))
-        send = await server.sendTransaction(prepared)
-      }
+      addLog('Approve in Freighter…')
+      const signedXdr = await wallet.sign(prepared, network.passphrase)
+      addLog('Got signed XDR from Freighter ✓')
+      const signedTx  = TransactionBuilder.fromXDR(signedXdr, network.passphrase)
+      let send = await server.sendTransaction(signedTx)
 
       addLog(`Send status: ${send.status}`)
       if (send.status === 'ERROR') {
@@ -165,9 +101,7 @@ export default function DepositPanel({ onDeposited }) {
         await new Promise(r => setTimeout(r, 3000))
         const poll = await server.getTransaction(send.hash)
         if (poll.status === 'SUCCESS') {
-          addLog('Deposit confirmed ✓', 'success')
-          addLog('Updating pool Merkle root…')
-          await syncRootAfterDeposit()
+          addLog('Deposit confirmed ✓ — commitment inserted into the on-chain Merkle tree', 'success')
           setStep('done')
           onDeposited?.()
           return
@@ -263,48 +197,27 @@ export default function DepositPanel({ onDeposited }) {
         </div>
       )}
 
-      {/* STEP 2: Sign & Deposit */}
+      {/* STEP 2: Sign & Deposit — Freighter only, no secret key is ever entered here */}
       {note && step !== 'done' && (
         <div style={s.signSection}>
-          {wallet.address && !showSecretKey ? (
-            /* Freighter connected */
+          {wallet.address ? (
             <div style={s.walletReady}>
               <span style={s.dot} />
               <div>
                 <div style={s.walletAddr}>{wallet.address.slice(0, 6)}…{wallet.address.slice(-4)}</div>
-                <div style={s.walletSub}>Freighter — will sign deposit transaction</div>
+                <div style={s.walletSub}>Freighter — will sign the deposit transaction</div>
               </div>
-              <button style={s.switchLink} onClick={() => setShowSecretKey(true)}>use key instead</button>
             </div>
           ) : (
-            /* Secret key fallback */
-            <div>
-              <div style={s.keyHeader}>
-                {wallet.address && (
-                  <button style={s.switchLink} onClick={() => setShowSecretKey(false)}>← use Freighter</button>
-                )}
-                {!wallet.address && (
-                  <button style={s.connectInline} onClick={wallet.connect} disabled={wallet.connecting}>
-                    {wallet.connecting ? '⟳ Connecting…' : '⬡ Connect Freighter instead'}
-                  </button>
-                )}
-              </div>
-              <label style={s.label}>Secret Key</label>
-              <input
-                type="password"
-                placeholder="SXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-                value={secretKey}
-                onChange={e => setSecretKey(e.target.value)}
-                style={s.input}
-              />
-              <p style={s.hint}>Stays in your browser — never sent anywhere.</p>
-            </div>
+            <button style={s.connectInline} onClick={wallet.connect} disabled={wallet.connecting}>
+              {wallet.connecting ? '⟳ Connecting…' : '⬡ Connect Freighter to deposit'}
+            </button>
           )}
 
           <button
-            style={{ ...s.btn, ...(step === 'depositing' ? s.btnDisabled : {}) }}
+            style={{ ...s.btn, ...(step === 'depositing' || !wallet.address ? s.btnDisabled : {}) }}
             onClick={submitDeposit}
-            disabled={step === 'depositing'}
+            disabled={step === 'depositing' || !wallet.address}
           >
             {step === 'depositing' ? '⟳ Depositing…' : '⬡ Sign & Deposit 1 XLM'}
           </button>

@@ -28,7 +28,7 @@ function AppInner() {
             <NetworkToggle networkKey={networkKey} setNetworkKey={setNetworkKey} />
           </div>
           <div style={styles.headerRight}>
-            <span style={styles.tagline}>Compliant Private Payments · Stellar · ZK Groth16</span>
+            <span style={styles.tagline}>Private payments on Stellar · zero-knowledge · testnet</span>
             {network.poolContract ? (
               <a
                 href={`${network.explorerBase}/contract/${network.poolContract}`}
@@ -87,9 +87,9 @@ function NetworkToggle({ networkKey, setNetworkKey }) {
 
 function TabBar({ tab, setTab }) {
   const tabs = [
-    { id: 'deposit',  label: '① Deposit' },
-    { id: 'withdraw', label: '② Withdraw' },
-    { id: 'how',      label: 'How it works' },
+    { id: 'deposit',  label: 'Draw a note' },
+    { id: 'withdraw', label: 'Declassify' },
+    { id: 'how',      label: 'The dossier' },
   ]
   return (
     <div style={styles.tabBar}>
@@ -110,7 +110,7 @@ function MainnetPlaceholder() {
   return (
     <div style={styles.mainnetMsg}>
       <div style={{ fontSize: 36, marginBottom: 12 }}>🔜</div>
-      <div style={{ fontSize: 18, fontWeight: 700, color: '#e2e8f0', marginBottom: 8 }}>Mainnet coming soon</div>
+      <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--text)', marginBottom: 8 }}>Mainnet coming soon</div>
       <div style={{ fontSize: 14, color: 'var(--muted)' }}>Switch to Testnet to try Veil today.</div>
     </div>
   )
@@ -118,18 +118,18 @@ function MainnetPlaceholder() {
 
 function HowItWorks() {
   const steps = [
-    { icon: '🔑', title: 'Generate a private note', body: 'A random nullifier + secret are generated locally. The commitment = Poseidon(nullifier, secret, amount) is computed and sent on-chain. Only you hold the note.' },
-    { icon: '🏦', title: 'Deposit into the pool', body: 'You transfer 1 XLM to the pool contract and register your commitment as a leaf in the Merkle tree.' },
-    { icon: '✅', title: 'ASP approves your note', body: 'The Association Set Provider (compliance operator) adds your commitment to the approval Merkle tree. This is the KYC/AML gate.' },
-    { icon: '🔒', title: 'Generate a ZK proof', body: 'Your browser proves: (1) your commitment is in the pool tree, (2) in the ASP tree, (3) the nullifier is correct, and (4) the proof is bound to your recipient address. No server involved.' },
-    { icon: '⚡', title: 'Verify on Stellar & withdraw', body: "The pool contract verifies the Groth16 proof using Stellar's native BLS12-381 host functions (Protocol 26). If valid and the nullifier is unspent, funds go to the recipient." },
+    { icon: '🔑', title: '1 · Deposit — you lock 1 XLM', body: 'Your browser makes a secret note (two random numbers). It sends only a fingerprint of that note — Poseidon(note, amount) — to the pool contract, together with 1 XLM. The note itself never leaves your device. Save it: it is the only way to withdraw later.' },
+    { icon: '🌳', title: '2 · The pool records your deposit', body: 'The contract adds your fingerprint as a leaf in an on-chain Merkle tree and updates the tree’s root itself. Your deposit looks identical to every other — just one more leaf among many.' },
+    { icon: '🔒', title: '3 · Withdraw — prove it without revealing it', body: 'Later, your browser builds a zero-knowledge proof that your note is one of the leaves in the tree, without saying which one. The contract checks the proof on Stellar, confirms the note was never spent before, and sends 1 XLM to any address you choose.' },
   ]
   return (
     <div>
-      <h2 style={styles.sectionTitle}>Privacy + Compliance, proven together</h2>
+      <h2 style={styles.sectionTitle}>How Veil works</h2>
       <p style={{ color: 'var(--muted)', marginBottom: 28, lineHeight: 1.7 }}>
-        Veil breaks the on-chain link between depositor and recipient while enforcing
-        regulatory compliance through a zero-knowledge proof.
+        Veil lets you move a fixed amount of XLM on Stellar without the public ledger
+        showing who paid whom. You put 1 XLM in; later you (or anyone you hand the secret
+        note to) take 1 XLM out to a fresh address. On-chain, the deposit and the
+        withdrawal cannot be linked to each other.
       </p>
       <div style={styles.steps}>
         {steps.map((s, i) => (
@@ -142,16 +142,17 @@ function HowItWorks() {
           </div>
         ))}
       </div>
+
       <div style={styles.circuitBox}>
-        <div style={styles.circuitTitle}>ZK Stack</div>
+        <div style={styles.circuitTitle}>Filed under · ZK stack</div>
         <div style={styles.circuitGrid}>
           {[
-            ['Circuit',         'Circom 2.1.6 · ShieldedTransfer(20)'],
-            ['Curve',           'BLS12-381 (-p bls12381)'],
-            ['Proof system',    'Groth16'],
-            ['Hash function',   'Poseidon(2) / Poseidon(3)'],
-            ['On-chain verifier','Soroban SDK 26 · bls12_381 host fns'],
-            ['Merkle depth',    '20 levels · ~1M deposits capacity'],
+            ['Circuit',          'Circom · ShieldedTransfer(20)'],
+            ['Curve',            'BLS12-381'],
+            ['Proof system',     'Groth16'],
+            ['Hash',             'Poseidon (BLS12-381 native)'],
+            ['On-chain verifier','Soroban · BLS12-381 host functions'],
+            ['Merkle tree',      '20 levels, built & verified on-chain'],
           ].map(([k, v]) => (
             <div key={k} style={styles.circuitRow}>
               <span style={styles.circuitKey}>{k}</span>
@@ -159,6 +160,17 @@ function HowItWorks() {
             </div>
           ))}
         </div>
+      </div>
+
+      <div style={{ ...styles.circuitBox, marginTop: 16, borderColor: 'rgba(234,179,8,0.35)' }}>
+        <div style={{ ...styles.circuitTitle, color: 'var(--cyan)' }}>Honest limits — please read</div>
+        <ul style={styles.limits}>
+          <li><b>Testnet only.</b> This runs on Stellar testnet. Do not send real funds.</li>
+          <li><b>Single-contributor trusted setup.</b> The Groth16 setup was run once, on one machine, for this demo. Whoever ran it could in principle forge proofs. A real deployment needs a multi-party ceremony and a fresh key.</li>
+          <li><b>Your privacy is only as big as the pool.</b> You are hidden among the other deposits. With few deposits there is little to hide among.</li>
+          <li><b>Fixed amount only.</b> Every deposit and withdrawal is exactly 1 XLM. That keeps amounts from leaking — but timing, gas payer, and your own wallet habits still can.</li>
+          <li><b>Not audited.</b> This is a learning / portfolio project, not reviewed for production use.</li>
+        </ul>
       </div>
     </div>
   )
@@ -180,10 +192,10 @@ const styles = {
   headerInner: { maxWidth: 1200, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
   logo: { display: 'flex', alignItems: 'center', gap: 10 },
   logoIcon: { fontSize: 22, color: 'var(--accent)' },
-  logoText: { fontSize: 20, fontWeight: 700, letterSpacing: '-0.5px', color: '#e2e8f0' },
+  logoText: { fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 600, letterSpacing: '0.3px', color: 'var(--text)' },
   netToggle: { display: 'flex', borderRadius: 8, overflow: 'hidden', border: '1px solid var(--border)', marginLeft: 4 },
   netBtn: { padding: '3px 10px', fontSize: 11, fontWeight: 600, background: 'transparent', border: 'none', color: 'var(--muted)', cursor: 'pointer', textTransform: 'uppercase', letterSpacing: '0.04em' },
-  netBtnActive: { background: 'rgba(124,58,237,0.2)', color: 'var(--accent)' },
+  netBtnActive: { background: 'var(--seal-wash)', color: 'var(--accent)' },
   headerRight: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' },
   tagline: { fontSize: 13, color: 'var(--muted)' },
   contractLink: { fontSize: 12, fontFamily: 'var(--mono)', color: 'var(--cyan)', textDecoration: 'none', padding: '3px 8px', background: 'rgba(6,182,212,0.08)', border: '1px solid rgba(6,182,212,0.2)', borderRadius: 6 },
@@ -196,16 +208,17 @@ const styles = {
   tab: { flex: 1, padding: '8px 12px', borderRadius: 7, border: 'none', background: 'transparent', color: 'var(--muted)', cursor: 'pointer', fontSize: 14, fontWeight: 500 },
   tabActive: { background: 'var(--surface2)', color: 'var(--text)', boxShadow: '0 1px 3px rgba(0,0,0,0.3)' },
   mainnetMsg: { textAlign: 'center', padding: '60px 0' },
-  sectionTitle: { fontSize: 18, fontWeight: 700, marginBottom: 12, color: '#e2e8f0' },
+  sectionTitle: { fontFamily: 'var(--serif)', fontSize: 24, fontWeight: 600, marginBottom: 12, color: 'var(--text)' },
   steps: { display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 28 },
   step: { display: 'flex', gap: 14, padding: 16, background: 'var(--surface2)', borderRadius: 10, border: '1px solid var(--border)' },
   stepIcon: { fontSize: 22, flexShrink: 0, marginTop: 1 },
-  stepTitle: { fontWeight: 600, color: '#e2e8f0', marginBottom: 4 },
+  stepTitle: { fontWeight: 600, color: 'var(--text)', marginBottom: 4 },
   stepBody: { fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 },
   circuitBox: { background: 'var(--surface2)', border: '1px solid var(--border)', borderRadius: 10, padding: 20 },
   circuitTitle: { fontSize: 13, fontWeight: 600, color: 'var(--accent)', marginBottom: 12, textTransform: 'uppercase', letterSpacing: '0.05em' },
   circuitGrid: { display: 'flex', flexDirection: 'column', gap: 8 },
   circuitRow: { display: 'flex', gap: 12, alignItems: 'baseline' },
   circuitKey: { fontSize: 12, color: 'var(--muted)', width: 130, flexShrink: 0 },
-  circuitVal: { fontSize: 13, fontFamily: 'var(--mono)', color: '#e2e8f0' },
+  circuitVal: { fontSize: 13, fontFamily: 'var(--mono)', color: 'var(--text)' },
+  limits: { margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13, color: 'var(--muted)', lineHeight: 1.6 },
 }

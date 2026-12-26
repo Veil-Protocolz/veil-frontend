@@ -28,12 +28,12 @@ async function hashWASM(circuitName, inputs) {
 
 /** Poseidon(nullifier) — nullifier hash */
 export const poseidon1 = a =>
-  hashWASM('poseidon1', { a: a.toString() })
+  hashWASM('hash1', { in: [a.toString()] })
 
 /** Poseidon(a, b) — Merkle pair */
 export const poseidon2 = (a, b) =>
-  hashWASM('poseidon_helper', { a: a.toString(), b: b.toString() })
+  hashWASM('hash2', { in: [a.toString(), b.toString()] })
 
 /** Poseidon(nullifier, secret, amount) — commitment */
 export const poseidon3 = (a, b, c) =>
-  hashWASM('poseidon3', { a: a.toString(), b: b.toString(), c: c.toString() })
+  hashWASM('hash3', { in: [a.toString(), b.toString(), c.toString()] })

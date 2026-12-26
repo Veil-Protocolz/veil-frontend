@@ -17,16 +17,13 @@ export default function PoolStatus({ refreshTick }) {
         const server = new SorobanRpc.Server(network.rpcUrl)
         const contract = new Contract(network.poolContract)
 
-        const simRoot = await server.simulateTransaction(buildReadTx(contract, 'get_pool_root', network.passphrase))
+        const simRoot = await server.simulateTransaction(buildReadTx(contract, 'get_root', network.passphrase))
         const poolRoot = parseHex(simRoot)
-
-        const simAsp = await server.simulateTransaction(buildReadTx(contract, 'get_asp_root', network.passphrase))
-        const aspRoot = parseHex(simAsp)
 
         const simCommit = await server.simulateTransaction(buildReadTx(contract, 'get_commitments', network.passphrase))
         const commitments = parseCommitments(simCommit)
 
-        if (!cancelled) setState({ poolRoot, aspRoot, commitments, ts: Date.now() })
+        if (!cancelled) setState({ poolRoot, commitments, ts: Date.now() })
       } catch (e) {
         if (!cancelled) setState(prev => ({ ...(prev ?? {}), error: e.message }))
       } finally {
@@ -50,7 +47,6 @@ export default function PoolStatus({ refreshTick }) {
       {state?.error && <div style={s.error}>{state.error}</div>}
 
       <Field label="Pool Merkle Root" value={state?.poolRoot} mono trunc />
-      <Field label="ASP Root"         value={state?.aspRoot}  mono trunc />
       <Field label="Deposits"         value={state?.commitments?.length ?? '—'} />
 
       {(state?.commitments?.length ?? 0) > 0 && (

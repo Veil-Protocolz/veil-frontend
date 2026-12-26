@@ -3,7 +3,6 @@ import { rpc as SorobanRpc, Contract, TransactionBuilder, xdr, Keypair } from '@
 import { useNetwork } from '../NetworkContext'
 import { useWallet } from '../WalletContext'
 import { g1ToBytes, g2ToBytes, fieldToBytes32 } from '../stellar'
-import { poseidon2 } from '../lib/poseidon'
 
 export default function WithdrawPanel({ onWithdrawn }) {
   const { network } = useNetwork()
@@ -11,7 +10,6 @@ export default function WithdrawPanel({ onWithdrawn }) {
 
   const [note, setNote]             = useState(null)   // parsed note.json
   const [recipient, setRecipient]   = useState('')
-  const [secretKey, setSecretKey]   = useState('')
   const [progress, setProgress]     = useState(null)   // { step, total, msg }
   const [phase, setPhase]           = useState('idle') // idle|proving|submitting|done
   const [txHash, setTxHash]         = useState(null)
@@ -73,68 +71,7 @@ export default function WithdrawPanel({ onWithdrawn }) {
     return val.vec().map(v => ('0x' + Buffer.from(v.bytes()).toString('hex')))
   }
 
-  async function computeExpectedRoot(commitments) {
-    const LEVELS = 20
-    let zeros = [0n]
-    for (let i = 1; i <= LEVELS; i++) zeros.push(await poseidon2(zeros[i - 1], zeros[i - 1]))
-    let layer = commitments.map(c => BigInt(c))
-    for (let lvl = 0; lvl < LEVELS; lvl++) {
-      const next = []
-      const size = Math.max(Math.ceil(layer.length / 2), 1)
-      for (let i = 0; i < size; i++)
-        next.push(await poseidon2(layer[i * 2] ?? zeros[lvl], layer[i * 2 + 1] ?? zeros[lvl]))
-      layer = next
-    }
-    return '0x' + (layer[0] ?? zeros[LEVELS]).toString(16).padStart(64, '0')
-  }
-
-  async function readOnChainRoot(server, contract, method) {
-    const kp = Keypair.random()
-    const dummy = { accountId: () => kp.publicKey(), sequenceNumber: () => '0', incrementSequenceNumber() {} }
-    const tx = new TransactionBuilder(dummy, { fee: '100', networkPassphrase: network.passphrase })
-      .addOperation(contract.call(method)).setTimeout(30).build()
-    const sim = await server.simulateTransaction(tx)
-    if (!SorobanRpc.Api.isSimulationSuccess(sim)) return null
-    const retval = sim.result?.retval
-    if (!retval || retval.switch().name !== 'scvBytes') return null
-    return '0x' + Buffer.from(retval.bytes()).toString('hex')
-  }
-
-  async function ensureRootsInSync(server, contract, expectedRoot, commitmentCount) {
-    const [poolRoot, aspRoot] = await Promise.all([
-      readOnChainRoot(server, contract, 'get_pool_root'),
-      readOnChainRoot(server, contract, 'get_asp_root'),
-    ])
-    const poolOk = poolRoot === expectedRoot
-    const aspOk  = aspRoot  === expectedRoot
-    if (poolOk && aspOk) return
-
-    addLog(`Root mismatch detected — auto-syncing (pool:${poolOk ? '✓' : '✗'} asp:${aspOk ? '✓' : '✗'})…`)
-
-    for (let attempt = 1; attempt <= 3; attempt++) {
-      try {
-        const res = await fetch('/api/update-roots', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ root: expectedRoot, leaves: commitmentCount }),
-        })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        const data = await res.json()
-        if (data.ok) {
-          addLog(data.partial ? 'Roots submitted (confirming in background) ✓' : 'Roots synced ✓', 'success')
-          return
-        }
-        throw new Error(data.error ?? 'Unknown error')
-      } catch (e) {
-        if (attempt >= 3) throw new Error(`Root sync failed after 3 attempts: ${e.message}`)
-        addLog(`Sync attempt ${attempt} failed — retrying…`)
-        await new Promise(r => setTimeout(r, 2000))
-      }
-    }
-  }
-
   async function run() {
-    const usingFreighter = !!wallet.address
     const dest = recipient.trim()
     if (!note)  { setError('Upload your note.json first.'); return }
     if (!dest)  { setError('Enter the recipient address.'); return }
@@ -142,8 +79,8 @@ export default function WithdrawPanel({ onWithdrawn }) {
       setError('Invalid recipient address — must be a valid Stellar address starting with G.')
       return
     }
-    if (!usingFreighter && !secretKey.trim()) {
-      setError('Connect Freighter wallet or enter your secret key to pay fees.')
+    if (!wallet.address) {
+      setError('Connect Freighter to pay the transaction fee.')
       return
     }
 
@@ -157,14 +94,11 @@ export default function WithdrawPanel({ onWithdrawn }) {
       const commitments = await fetchCommitmentsFromChain()
       addLog(`Found ${commitments.length} commitment${commitments.length === 1 ? '' : 's'} in pool`)
 
-      // Self-healing: verify on-chain roots match current commitments before proving.
-      // This prevents wasting 60s generating a proof that will fail on simulation.
-      addLog('Verifying pool state…')
+      // The pool's Merkle root is maintained on-chain by the contract itself, so
+      // there is nothing to sync. The worker rebuilds the same tree from these
+      // commitments and proves against that root.
       const server = new SorobanRpc.Server(network.rpcUrl)
       const contract = new Contract(network.poolContract)
-      const expectedRoot = await computeExpectedRoot(commitments)
-      await ensureRootsInSync(server, contract, expectedRoot, commitments.length)
-      addLog('Pool state verified ✓')
 
       const proofResult = await new Promise((resolve, reject) => {
         const worker = new Worker(new URL('../proveWorker.js', import.meta.url), { type: 'module' })
@@ -194,9 +128,7 @@ export default function WithdrawPanel({ onWithdrawn }) {
       const proofBBytes = g2ToBytes(proof.pi_b)
       const proofCBytes = g1ToBytes(proof.pi_c)
 
-      const signerAddress = usingFreighter
-        ? wallet.address
-        : Keypair.fromSecret(secretKey.trim()).publicKey()
+      const signerAddress = wallet.address
 
       const account = await server.getAccount(signerAddress)
 
@@ -206,8 +138,7 @@ export default function WithdrawPanel({ onWithdrawn }) {
           xdr.ScVal.scvBytes(proofABytes),
           xdr.ScVal.scvBytes(proofBBytes),
           xdr.ScVal.scvBytes(proofCBytes),
-          xdr.ScVal.scvBytes(fieldToBytes32(meta.poolRoot)),
-          xdr.ScVal.scvBytes(fieldToBytes32(meta.aspRoot)),
+          xdr.ScVal.scvBytes(fieldToBytes32(meta.root)),
           xdr.ScVal.scvBytes(fieldToBytes32(meta.nullifierHash)),
           xdr.ScVal.scvAddress(
             xdr.ScAddress.scAddressTypeAccount(
@@ -229,18 +160,11 @@ export default function WithdrawPanel({ onWithdrawn }) {
 
       const prepared = SorobanRpc.assembleTransaction(tx, sim).build()
 
-      let send
-      if (usingFreighter) {
-        addLog('Approve in Freighter…')
-        const signedXdr = await wallet.sign(prepared, network.passphrase)
-        addLog('Got signed XDR from Freighter ✓')
-        const signedTx = TransactionBuilder.fromXDR(signedXdr, network.passphrase)
-        send = await server.sendTransaction(signedTx)
-      } else {
-        const kp = Keypair.fromSecret(secretKey.trim())
-        prepared.sign(kp)
-        send = await server.sendTransaction(prepared)
-      }
+      addLog('Approve in Freighter…')
+      const signedXdr = await wallet.sign(prepared, network.passphrase)
+      addLog('Got signed XDR from Freighter ✓')
+      const signedTx = TransactionBuilder.fromXDR(signedXdr, network.passphrase)
+      let send = await server.sendTransaction(signedTx)
 
       addLog(`Send status: ${send.status}`)
       if (send.status === 'ERROR') {
@@ -300,7 +224,7 @@ export default function WithdrawPanel({ onWithdrawn }) {
         </div>
       ) : (
         <div style={s.noWalletBanner}>
-          No wallet connected — connect Freighter in the header, or enter a secret key below.
+          No wallet connected — connect Freighter in the header to withdraw.
         </div>
       )}
 
@@ -358,18 +282,13 @@ export default function WithdrawPanel({ onWithdrawn }) {
         </div>
       </div>
 
-      {/* Secret key fallback (only shown when no wallet) */}
+      {/* No secret key is ever entered here — Freighter signs and pays the fee */}
       {!wallet.address && (
         <div style={s.section}>
-          <label style={s.label}>Secret Key <span style={s.labelHint}>(to pay fees)</span></label>
-          <input
-            type="password"
-            placeholder="SXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
-            value={secretKey}
-            onChange={e => setSecretKey(e.target.value)}
-            style={s.input}
-          />
-          <p style={s.hint}>Never sent to any server — stays in your browser.</p>
+          <button style={s.connectInline} onClick={wallet.connect} disabled={wallet.connecting}>
+            {wallet.connecting ? '⟳ Connecting…' : '⬡ Connect Freighter to withdraw'}
+          </button>
+          <p style={s.hint}>Veil never asks for your secret key. Freighter signs the transaction and pays the fee.</p>
         </div>
       )}
 
@@ -398,8 +317,8 @@ export default function WithdrawPanel({ onWithdrawn }) {
       {phase !== 'done' && (
         <button
           onClick={run}
-          disabled={busy || !note || (!wallet.address && !secretKey.trim())}
-          style={{ ...s.btn, ...(busy || !note ? s.btnDisabled : {}) }}
+          disabled={busy || !note || !wallet.address}
+          style={{ ...s.btn, ...(busy || !note || !wallet.address ? s.btnDisabled : {}) }}
         >
           {phase === 'proving'   ? '⟳ Generating proof…' :
            phase === 'submitting'? '⟳ Submitting…' :
@@ -451,6 +370,7 @@ const s = {
   noWalletBanner: { padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.07)', border: '1px solid rgba(245,158,11,0.2)', color: '#fbbf24', fontSize: 13, marginBottom: 20 },
   section: { marginBottom: 18 },
   label: { display: 'block', fontSize: 12, color: 'var(--muted)', marginBottom: 6, fontWeight: 500 },
+  connectInline: { padding: '8px 14px', borderRadius: 7, border: '1px solid rgba(124,58,237,0.4)', background: 'rgba(124,58,237,0.1)', color: '#a78bfa', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'block', width: '100%', marginBottom: 8 },
   labelHint: { fontSize: 11, color: '#475569', fontStyle: 'italic', fontWeight: 400 },
   recipientHeader: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
   recipientActions: { display: 'flex', gap: 6 },

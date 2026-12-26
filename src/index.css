@@ -1,30 +1,128 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
+/*
+ * Veil — "Case File" classified-document palette.
+ * Ink-dark surfaces, aged-vellum text, a single wax-gold seal accent.
+ * The alias block (--surface/--accent/--text/…) lets the existing
+ * component styles inherit this theme without per-component changes.
+ */
 :root {
-  --bg: #08080f;
-  --surface: #0f0f1a;
-  --surface2: #16162a;
-  --border: #1e1e35;
-  --accent: #7c3aed;
-  --accent-glow: rgba(124, 58, 237, 0.3);
-  --cyan: #06b6d4;
-  --green: #10b981;
-  --red: #ef4444;
-  --yellow: #f59e0b;
-  --text: #e2e8f0;
-  --muted: #64748b;
-  --mono: 'JetBrains Mono', 'Fira Code', monospace;
-  font-size: 15px;
+  /* raw palette */
+  --void: #0c0c0e;
+  --ink: #141417;
+  --ink-2: #1b1b1f;
+  --line: #2b2b31;
+  --line-soft: #202024;
+  --seal: #c99a3b;
+  --seal-hi: #e4be6b;
+  --seal-wash: #c99a3b17;
+  --seal-line: #c99a3b52;
+  --vellum: #ece6d7;
+  --paper: #cfc9bb;
+  --mist: #8a8a92;
+  --mist-dim: #5a5a61;
+  --ok: #7fb48b;
+  --ok-wash: #7fb48b1a;
+  --alert: #cc6b4a;
+  --alert-wash: #cc6b4a1a;
+
+  --serif: "Spectral", Georgia, "Times New Roman", serif;
+  --sans: "Inter", system-ui, -apple-system, sans-serif;
+  --mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+
+  /* aliases consumed by component styles */
+  --bg: var(--void);
+  --surface: var(--ink);
+  --surface2: var(--ink-2);
+  --border: var(--line);
+  --accent: var(--seal);
+  --accent-glow: #c99a3b40;
+  --cyan: var(--seal-hi);
+  --green: var(--ok);
+  --red: var(--alert);
+  --yellow: var(--seal-hi);
+  --text: var(--vellum);
+  --muted: var(--mist);
+
   color-scheme: dark;
+  font-size: 15px;
 }
 
 body {
-  background: var(--bg);
-  color: var(--text);
-  font-family: 'Inter', system-ui, sans-serif;
+  background: var(--void);
+  color: var(--vellum);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   min-height: 100vh;
   line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
 }
 
-#root { min-height: 100vh; }
+/* faint paper grain */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+
+#root { position: relative; z-index: 1; min-height: 100vh; }
+
+::selection { background: #c99a3b47; color: var(--vellum); }
+
+a { color: var(--seal-hi); text-decoration: none; }
+a:hover { color: var(--seal); }
+
+button { font-family: inherit; }
+
+:focus-visible { outline: 2px solid var(--seal); outline-offset: 2px; border-radius: 2px; }
+
+/* small-caps monospace label used for "Case File", section eyebrows, etc. */
+.eyebrow {
+  font-family: var(--mono);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--seal);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* redaction bar — covers "sensitive" text with a struck-out black block */
+.redact {
+  color: transparent;
+  user-select: none;
+  background-color: #000;
+  background-image: repeating-linear-gradient(135deg, #060606 0 7px, #101012 7px 14px);
+  border-radius: 1px;
+  display: inline-block;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+@keyframes veil-rise {
+  0% { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes veil-stamp {
+  0% { opacity: 0; transform: scale(1.5) rotate(-10deg); }
+  55% { opacity: 1; }
+  to { opacity: 1; transform: scale(1) rotate(-3deg); }
+}
+@keyframes veil-pulse {
+  0%, to { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.001ms !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 8px; }

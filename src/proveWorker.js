@@ -87,37 +87,28 @@ self.onmessage = async ({ data }) => {
       poseidon1(nullifier),
     ])
 
-    post(3, 6, 'Building Merkle trees…')
+    post(3, 6, 'Building the Merkle tree…')
     const leaves = commitments.map(c => BigInt(c))
-    const { layers, root: poolRoot, zeros } = await buildTree(leaves)
-    // ASP uses same set for demo (all deposits are pre-approved)
-    const aspResult = await buildTree(leaves)
-    const aspRoot = aspResult.root
+    const { layers, root, zeros } = await buildTree(leaves)
 
     const leafIdx = leaves.findIndex(l => l === commitment)
     if (leafIdx === -1) throw new Error('Your deposit commitment was not found in the pool. Has the deposit been confirmed on-chain?')
 
-    const [poolProof, aspProof] = await Promise.all([
-      merkleProof(layers, zeros, leafIdx),
-      merkleProof(aspResult.layers, aspResult.zeros, leafIdx),
-    ])
+    const merkleProofResult = await merkleProof(layers, zeros, leafIdx)
 
     post(4, 6, 'Encoding recipient address…')
     const recipientFr = await addressToFr(recipient)
 
     post(5, 6, 'Generating Groth16 proof — this takes ~60s…')
     const inputs = {
-      poolRoot:        poolRoot.toString(),
-      aspRoot:         aspRoot.toString(),
-      nullifierHash:   nullifierHash.toString(),
-      recipient:       recipientFr.toString(),
-      amount:          amount.toString(),
-      nullifier:       nullifier.toString(),
-      secret:          secret.toString(),
-      poolPathElements: poolProof.pathElements.map(x => x.toString()),
-      poolPathIndices:  poolProof.pathIndices.map(x => x.toString()),
-      aspPathElements:  aspProof.pathElements.map(x => x.toString()),
-      aspPathIndices:   aspProof.pathIndices.map(x => x.toString()),
+      root:          root.toString(),
+      nullifierHash: nullifierHash.toString(),
+      recipient:     recipientFr.toString(),
+      amount:        amount.toString(),
+      nullifier:     nullifier.toString(),
+      secret:        secret.toString(),
+      pathElements:  merkleProofResult.pathElements.map(x => x.toString()),
+      pathIndices:   merkleProofResult.pathIndices.map(x => x.toString()),
     }
 
     const { proof, publicSignals } = await groth16.fullProve(
@@ -132,8 +123,7 @@ self.onmessage = async ({ data }) => {
       proof,
       publicSignals,
       meta: {
-        poolRoot:      poolRoot.toString(),
-        aspRoot:       aspRoot.toString(),
+        root:          root.toString(),
         nullifierHash: nullifierHash.toString(),
         recipient,
         amount:        amount.toString(),
