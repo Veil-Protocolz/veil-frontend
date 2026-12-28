@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { POOL_CONTRACT, EXPLORER_BASE } from '../config'
+
+// 3D seal is code-split: three.js only loads for the splash, never in the main bundle.
+const SealCanvas = lazy(() => import('./SealCanvas'))
 
 /**
  * Entry screen — the "Case File" cover of the dossier.
@@ -29,6 +32,12 @@ export default function SplashScreen({ onEnter }) {
         transition: 'opacity 0.55s ease, transform 0.55s ease',
       }}
     >
+      <Suspense fallback={null}>
+        <div style={s.sealLayer} aria-hidden="true">
+          <SealCanvas />
+        </div>
+      </Suspense>
+
       <div style={s.frame}>
         {/* file header */}
         <div style={s.fileHead}>
@@ -146,10 +155,15 @@ const s = {
     alignItems: 'center', justifyContent: 'center',
     overflow: 'auto', padding: '32px 20px',
   },
+  sealLayer: {
+    position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none',
+  },
   frame: {
-    position: 'relative',
+    position: 'relative', zIndex: 1,
     width: '100%', maxWidth: 640,
-    background: 'linear-gradient(180deg, var(--ink) 0%, var(--void) 100%)',
+    background: 'linear-gradient(180deg, rgba(20,20,23,0.74) 0%, rgba(12,12,14,0.88) 100%)',
+    backdropFilter: 'blur(3px)',
+    WebkitBackdropFilter: 'blur(3px)',
     border: '1px solid var(--seal-line)',
     borderRadius: 4,
     padding: '28px clamp(20px, 5vw, 44px) 32px',
@@ -216,5 +230,5 @@ const s = {
   footRow: { display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' },
   foot: { display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--mist)', fontFamily: 'var(--mono)' },
   dot: { display: 'inline-block', width: 6, height: 6, borderRadius: '50%', background: 'var(--ok)', animation: 'veil-pulse 2.4s ease infinite' },
-  credit: { marginTop: 20, fontSize: 12, color: 'var(--mist-dim)', fontFamily: 'var(--mono)', textAlign: 'center', maxWidth: 560 },
+  credit: { position: 'relative', zIndex: 1, marginTop: 20, fontSize: 12, color: 'var(--mist-dim)', fontFamily: 'var(--mono)', textAlign: 'center', maxWidth: 560 },
 }
