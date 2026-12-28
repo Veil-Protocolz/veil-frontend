@@ -26,6 +26,19 @@
   --alert: #cc6b4a;
   --alert-wash: #cc6b4a1a;
 
+  /*
+   * Ambient page backdrop — "a document on a desk under a lamp".
+   * Pure CSS: soft warm-gold glows + a vignette over deep ink. No images,
+   * no animation, so it paints once and costs nothing at runtime. Reused by
+   * body::before and the splash so both views share one backdrop.
+   */
+  --app-backdrop:
+    radial-gradient(1000px 680px at 16% -10%, rgba(201, 154, 59, 0.12), transparent 60%),
+    radial-gradient(820px 600px at 104% 2%, rgba(228, 190, 107, 0.07), transparent 58%),
+    radial-gradient(1200px 1000px at 50% 130%, rgba(201, 154, 59, 0.06), transparent 62%),
+    radial-gradient(135% 125% at 50% 38%, transparent 52%, rgba(0, 0, 0, 0.6) 100%),
+    linear-gradient(180deg, #111116 0%, #0c0c0f 50%, #090909 100%);
+
   --serif: "Spectral", Georgia, "Times New Roman", serif;
   --sans: "Inter", system-ui, -apple-system, sans-serif;
   --mono: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
@@ -58,8 +71,18 @@ body {
   line-height: 1.6;
 }
 
-/* faint paper grain */
+/* ambient backdrop — fixed to the viewport, behind all content */
 body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: var(--app-backdrop);
+}
+
+/* faint paper grain, over the backdrop and under the content */
+body::after {
   content: "";
   position: fixed;
   inset: 0;

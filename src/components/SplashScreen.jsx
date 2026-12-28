@@ -150,7 +150,7 @@ function Dash() {
 const s = {
   root: {
     position: 'fixed', inset: 0, zIndex: 100,
-    background: 'var(--void)',
+    background: 'var(--app-backdrop)',
     display: 'flex', flexDirection: 'column',
     alignItems: 'center', justifyContent: 'center',
     overflow: 'auto', padding: '32px 20px',
