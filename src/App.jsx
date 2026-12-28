@@ -6,6 +6,7 @@ import SplashScreen from './components/SplashScreen'
 import ConnectWallet from './components/ConnectWallet'
 import { NetworkProvider, useNetwork } from './NetworkContext'
 import { WalletProvider } from './WalletContext'
+import { useMediaQuery } from './hooks/useMediaQuery'
 import './App.css'
 
 function AppInner() {
@@ -13,6 +14,8 @@ function AppInner() {
   const [splash, setSplash] = useState(true)
   const [tab, setTab] = useState('deposit')
   const [refreshTick, setRefreshTick] = useState(0)
+  const narrow = useMediaQuery('(max-width: 860px)')  // stack the two columns
+  const mobile = useMediaQuery('(max-width: 560px)')  // tighten header + padding
 
   const refresh = useCallback(() => setRefreshTick(t => t + 1), [])
 
@@ -21,14 +24,14 @@ function AppInner() {
   return (
     <div style={styles.app}>
       <header style={styles.header}>
-        <div style={styles.headerInner}>
+        <div style={{ ...styles.headerInner, ...(mobile ? styles.headerInnerMobile : {}) }}>
           <div style={styles.logo}>
             <span style={styles.logoIcon}>⬡</span>
             <span style={styles.logoText}>Veil</span>
             <NetworkToggle networkKey={networkKey} setNetworkKey={setNetworkKey} />
           </div>
           <div style={styles.headerRight}>
-            <span style={styles.tagline}>Private payments on Stellar · zero-knowledge · testnet</span>
+            <span style={{ ...styles.tagline, ...(narrow ? { display: 'none' } : {}) }}>Private payments on Stellar · zero-knowledge · testnet</span>
             {network.poolContract ? (
               <a
                 href={`${network.explorerBase}/contract/${network.poolContract}`}
@@ -46,10 +49,10 @@ function AppInner() {
         </div>
       </header>
 
-      <div style={styles.layout}>
+      <div style={{ ...styles.layout, ...(narrow ? { flexDirection: 'column', gap: 16, padding: mobile ? '16px 12px' : '20px 16px' } : {}) }}>
         <main style={styles.main}>
           <TabBar tab={tab} setTab={setTab} />
-          <div style={styles.panel}>
+          <div style={{ ...styles.panel, ...(mobile ? { padding: 18, borderRadius: 10 } : {}) }}>
             {network.poolContract === null ? (
               <MainnetPlaceholder />
             ) : (
@@ -61,7 +64,7 @@ function AppInner() {
             )}
           </div>
         </main>
-        <aside style={styles.aside}>
+        <aside style={{ ...styles.aside, ...(narrow ? { width: '100%', position: 'static', top: 'auto' } : {}) }}>
           <PoolStatus refreshTick={refreshTick} />
         </aside>
       </div>
@@ -190,6 +193,7 @@ const styles = {
   app: { minHeight: '100vh', display: 'flex', flexDirection: 'column' },
   header: { borderBottom: '1px solid var(--border)', background: 'var(--surface)', position: 'sticky', top: 0, zIndex: 10 },
   headerInner: { maxWidth: 1200, margin: '0 auto', padding: '14px 24px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 },
+  headerInnerMobile: { padding: '10px 14px', flexWrap: 'wrap', rowGap: 10 },
   logo: { display: 'flex', alignItems: 'center', gap: 10 },
   logoIcon: { fontSize: 22, color: 'var(--accent)' },
   logoText: { fontFamily: 'var(--serif)', fontSize: 22, fontWeight: 600, letterSpacing: '0.3px', color: 'var(--text)' },

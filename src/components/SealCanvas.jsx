@@ -75,7 +75,10 @@ export default function SealCanvas() {
     const w = () => parent?.clientWidth || window.innerWidth
     const h = () => parent?.clientHeight || window.innerHeight
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
+    // Scale quality to the device: fewer particles, lower-poly geometry and a
+    // lower pixel ratio on smaller screens / weaker GPUs.
+    const lite = Math.min(w(), h()) < 820
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, lite ? 1.4 : 1.75))
     renderer.setSize(w(), h(), false)
     renderer.outputColorSpace = THREE.SRGBColorSpace
     renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -119,7 +122,7 @@ export default function SealCanvas() {
     const R = 1.32
     const halfH = 0.17
     const body = new THREE.Mesh(
-      new THREE.LatheGeometry(coinProfile(R, halfH, 0.07), 160),
+      new THREE.LatheGeometry(coinProfile(R, halfH, 0.07, lite ? 6 : 8), lite ? 96 : 160),
       goldMat,
     )
     seal.add(body)
@@ -127,7 +130,7 @@ export default function SealCanvas() {
     // Stamped concentric ring grooves on the top face.
     for (const rr of [1.14, 1.0]) {
       const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(rr, 0.012, 12, 140),
+        new THREE.TorusGeometry(rr, 0.012, lite ? 10 : 12, lite ? 90 : 140),
         goldHiMat,
       )
       ring.rotation.x = Math.PI / 2
@@ -164,7 +167,7 @@ export default function SealCanvas() {
     scene.add(glow)
 
     // Drifting gold dust.
-    const DUST = 220
+    const DUST = lite ? 110 : 220
     const pos = new Float32Array(DUST * 3)
     for (let i = 0; i < DUST; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 9

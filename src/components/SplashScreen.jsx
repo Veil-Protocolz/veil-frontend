@@ -5,6 +5,29 @@ import { POOL_CONTRACT, EXPLORER_BASE } from '../config'
 const SealCanvas = lazy(() => import('./SealCanvas'))
 
 /**
+ * Decide whether to run the heavy WebGL seal. We skip it (and never even
+ * download three.js) on phones and constrained devices, where the dossier card
+ * covers most of the seal anyway — a pure-CSS glow stands in. Returns true when
+ * the 3D is NOT worth it.
+ */
+function preferLightSeal() {
+  if (typeof window === 'undefined') return true
+  const mm = window.matchMedia
+  if (mm && mm('(prefers-reduced-motion: reduce)').matches) return true
+  if (mm && mm('(max-width: 640px)').matches) return true
+  const nav = typeof navigator !== 'undefined' ? navigator : null
+  if (nav?.connection?.saveData) return true
+  if (typeof nav?.deviceMemory === 'number' && nav.deviceMemory <= 2) return true
+  if (typeof nav?.hardwareConcurrency === 'number' && nav.hardwareConcurrency <= 2) return true
+  return false
+}
+
+// Lightweight stand-in for the 3D seal: a single CSS radial glow, no JS/GPU loop.
+function SealFallback() {
+  return <div style={s.sealGlow} />
+}
+
+/**
  * Entry screen — the "Case File" cover of the dossier.
  * Classified-document styling: aged vellum on ink, a single wax-gold seal,
  * redaction bars. Copy is honest: no compliance claims, testnet only.
@@ -12,6 +35,10 @@ const SealCanvas = lazy(() => import('./SealCanvas'))
 export default function SplashScreen({ onEnter }) {
   const [visible, setVisible] = useState(false)
   const [leaving, setLeaving] = useState(false)
+  // Decide once on mount; the splash is short-lived so we don't track resizes.
+  const [render3D] = useState(() => {
+    try { return !preferLightSeal() } catch { return false }
+  })
 
   useEffect(() => {
     const t = setTimeout(() => setVisible(true), 60)
@@ -32,11 +59,17 @@ export default function SplashScreen({ onEnter }) {
         transition: 'opacity 0.55s ease, transform 0.55s ease',
       }}
     >
-      <Suspense fallback={null}>
+      {render3D ? (
+        <Suspense fallback={<div style={s.sealLayer} aria-hidden="true"><SealFallback /></div>}>
+          <div style={s.sealLayer} aria-hidden="true">
+            <SealCanvas />
+          </div>
+        </Suspense>
+      ) : (
         <div style={s.sealLayer} aria-hidden="true">
-          <SealCanvas />
+          <SealFallback />
         </div>
-      </Suspense>
+      )}
 
       <div style={s.frame}>
         {/* file header */}
@@ -157,6 +190,11 @@ const s = {
   },
   sealLayer: {
     position: 'absolute', inset: 0, zIndex: 0, pointerEvents: 'none',
+  },
+  sealGlow: {
+    position: 'absolute', inset: 0,
+    background:
+      'radial-gradient(circle at 50% 46%, rgba(228,190,107,0.20) 0%, rgba(201,154,59,0.10) 26%, rgba(201,154,59,0) 58%)',
   },
   frame: {
     position: 'relative', zIndex: 1,

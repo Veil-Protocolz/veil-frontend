@@ -76,7 +76,7 @@ export default function PoolStatus({ refreshTick }) {
       </div>
 
       <div style={s.note}>
-        Stellar {network.name} · Protocol 26<br />
+        Stellar {network.name} · Protocol 30<br />
         BLS12-381 Groth16 on-chain verification
       </div>
     </div>
